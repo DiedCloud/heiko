@@ -1,0 +1,127 @@
+services:
+  estimator:
+    build:
+      context: ./estimator
+    environment:
+      ESTIMATOR_HOST: 0.0.0.0
+      ESTIMATOR_PORT: 8300
+      ESTIMATOR_HISTORY_SIZE: 1000
+      ESTIMATOR_K_NEIGHBORS: 5
+    ports:
+      - "8300:8300"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8300/healthcheck', timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  balancer:
+    build:
+      context: ./balancer
+    environment:
+      BALANCER_HOST: 0.0.0.0
+      BALANCER_PORT: 8000
+      BALANCER_ESTIMATOR_URL: http://estimator:8300
+      BALANCER_ALGORITHM: least_response_time
+      BALANCER_COST_AWARE_WARMUP_TASKS: 10
+      BALANCER_COST_AWARE_WARMUP_STRATEGY: weighted_round_robin
+    ports:
+      - "8000:8000"
+    depends_on:
+      estimator:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthcheck', timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  worker-1:
+    build:
+      context: ./worker
+    environment:
+      WORKER_HOST: 0.0.0.0
+      WORKER_PORT: 8100
+      WORKER_WORKER_ID: worker-1
+      WORKER_BALANCER_URL: http://balancer:8000
+      WORKER_WEIGHT: 1
+      WORKER_COST_RATE: 1.0
+      WORKER_AUTO_REGISTER: "true"
+      WORKER_AUTO_POLL: "true"
+    depends_on:
+      balancer:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8100/healthcheck', timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  worker-2:
+    build:
+      context: ./worker
+    environment:
+      WORKER_HOST: 0.0.0.0
+      WORKER_PORT: 8100
+      WORKER_WORKER_ID: worker-2
+      WORKER_BALANCER_URL: http://balancer:8000
+      WORKER_WEIGHT: 2
+      WORKER_COST_RATE: 1.2
+      WORKER_AUTO_REGISTER: "true"
+      WORKER_AUTO_POLL: "true"
+    depends_on:
+      balancer:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8100/healthcheck', timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  worker-3:
+    build:
+      context: ./worker
+    environment:
+      WORKER_HOST: 0.0.0.0
+      WORKER_PORT: 8100
+      WORKER_WORKER_ID: worker-3
+      WORKER_BALANCER_URL: http://balancer:8000
+      WORKER_WEIGHT: 1
+      WORKER_COST_RATE: 0.8
+      WORKER_AUTO_REGISTER: "true"
+      WORKER_AUTO_POLL: "true"
+    depends_on:
+      balancer:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8100/healthcheck', timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  generator:
+    build:
+      context: ./generator
+    environment:
+      GENERATOR_HOST: 0.0.0.0
+      GENERATOR_PORT: 8200
+      GENERATOR_BALANCER_URL: http://balancer:8000
+      GENERATOR_DRY_RUN: "false"
+      GENERATOR_DEFAULT_RATE_PER_SECOND: 2
+      GENERATOR_DEFAULT_BURST_SIZE: 10
+    ports:
+      - "8200:8200"
+    depends_on:
+      balancer:
+        condition: service_healthy
+      worker-1:
+        condition: service_healthy
+      worker-2:
+        condition: service_healthy
+      worker-3:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8200/healthcheck', timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
